@@ -1,0 +1,256 @@
+\documentclass[12pt,a4paper]{article}
+
+% ---------- Packages ----------
+\usepackage[a4paper, margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{amsmath, amssymb}
+\usepackage{hyperref}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{minted}
+\usepackage{tcolorbox}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{tocloft}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Overleaf Example},
+    pdfpagemode=FullScreen,
+    }
+
+\urlstyle{same}
+
+
+
+% Increase vertical space between entries
+\setlength{\cftbeforesecskip}{1.5em}  % default is usually around 0.5em
+
+
+
+% ---------- Title Page ----------
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    {\Large \textbf{Birla Institute of Technology and Science, Pilani}}\\[0.5cm]
+    {\large Third Semester: 2025–2026}\\[1.5cm]
+    
+    {\huge \textbf{Logic in Computer Science Assignment}}\\[0.3cm]
+    {\Large \textbf{UPPAAL Model Implementation of Smart Traffic Light System}}\\[2cm]
+    
+    \textbf{Course:} Logic in Computer Science (LICS)\\[0.3cm]
+    \textbf{Instructor:} Dr. Jagat Sesh Challa\\[0.3cm]
+    \textbf{Student Names and IDs:} \\
+    Nihar Maheshwari (2024A7PS0574P), \\
+    Dev Arora (2024A7PS0537P), \\
+    Nidesh Ahilan (2024A7PS0559P), \\
+    Ayush Mukherjee (2024A7PS0581P), \\
+    Ayushi Srivastava (2024A7UB0231P)\\[0.3cm]
+    \textbf{Date of Submission:} \today\\[2cm]
+    
+    \vfill
+    \includegraphics[width=0.25\textwidth]{bits_logo.png}\\[0.5cm]
+    \textit{Department of Computer Science and Information Systems}\\
+    \textbf{Birla Institute of Technology and Science, Pilani}
+\end{titlepage}
+
+% ---------- Main Document ----------
+\large \tableofcontents
+\newpage
+\section{Introduction}
+This project aims to model a smart intersection system using timed automata to model and verify safety and liveness constraints in a complex system. We have used the rich set of tools provided by UPPAAL's model template software including guards, invariants, channels (normal and broadcast), urgent and committed states, etc to ensure that every subsystem functions correctly, in a synchronized manner, and all the desired properties hold. Thereafter, we formulate queries in linear temporal logic to verify safety and liveness properties and record results. For this project, we implemented the \textbf{IMMEDIATE} emergency vehicle preemption policy: an
+emergency vehicle's arrival can preempt ongoing normal operation (after minimum safety constraints) to give immediate priority to the emergency vehicle’s direction.
+\section{Member Contributions}
+\begin{table}[ht]
+\centering
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Member} & \textbf{Major Contribution} \\ \hline
+Dev Arora & Modelling Vehicle logic and Central Controller templates. \\ \hline
+Nidesh Ahilan & Modelling Vehicle logic and Central Controller templates. \\ \hline
+Nihar Maheshwari & Modelling Pedestrian logic (controller) and report preparation. \\ \hline
+Ayushi Srivastava & Modelling Traffic Light and Emergency vehicle logic templates. \\ \hline
+Ayush Mukherjee & Modelling pedestrian (generator) and Emergency vehicle logic templates. \\ \hline
+\end{tabular}
+\end{table}
+\newpage
+\section{Initial Model in Excalidraw}
+We developed this starting graphical model in our group meetings after detailed discussion where everyone contributed moreover equally. This forms the foundation for our UPPAAL model.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.1\linewidth]{image.png}
+    \caption{Rough Excalidraw Model}
+    \label{fig:placeholder}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.1\linewidth]{image2.png}
+    \caption{Rough Excalidraw Notes}
+    \label{fig:placeholder}
+\end{figure}
+\newpage
+\section{UPPAAL Model}
+\subsection{Assumptions}
+
+\textbf{1. Intersection Structure: }
+The system controls a four-way intersection with two perpendicular traffic directions: North–South (NS) and East–West (EW).
+All vehicle movements in a direction are treated as straight flows
+ Only one direction may receive a green signal at any given time. 
+ \newline
+ \textbf{2. Signal Timing Assumptions: }
+We represent the green state using two distinct states; GREEN 1 represents the minimum guaranteed green time (15 seconds) for any traffic light.
+GREEN 2 represents an extension period up to a maximum total green time (~45 seconds).
+ YELLOW and BUFFER RED durations are fixed and deterministic.
+RED acts as a resting state until the opposite direction completes its cycle.
+ All timing behaviour is modelled using clock invariants and guards ensuring exits occur exactly when required.
+ \newline
+\textbf{3. Queue and Traffic Demand Assumptions: }
+Although there are 8 lanes in the overall intersection, requiring 8 different traffic lights (4 for each direction's pedestrians as well as cars), a pair of traffic lights will always be identical. Hence, we use 4 templates to model traffic. 
+Queue detection is assumed to be instantaneous, accurate, and always available for decision-making.
+Queue checks occur only during GREEN 2, and influence whether the state exits to YELLOW or directly to RED.
+Queue presence is always in one of two states: “empty” or “non-empty”.
+\newline
+\textbf{4. Pedestrian Assumptions: }
+Pedestrians are allowed to cross only when their parallel direction is in GREEN2.
+Pedestrian requests are assumed to be perfectly registered, stored until served, and cleared once the crossing phase is complete.
+Pedestrians cannot cross during: GREEN1 (minimum time enforcement), YELLOW, BUFFER RED, RED, or during any emergency mode.
+Pedestrian signalling does not interfere with vehicle timing beyond defined transitions.
+
+
+
+ \newpage
+ \subsection{Templates}
+ \begin{enumerate}
+     \item \texttt{Controller} (i.e. behaves as the central controller): It coordinates traffic phases by ensuring that minimum and maximum green times are implemented. It triggers yellow transitions upon the arrival of an emergency vehicle. It also ensures that all red safety buffers are satisfied during direction switching in an activation cycle. 
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{Controller.png}
+\caption{Central Controller}
+\label{fig:myimage}
+     \end{figure}
+     \item \texttt{PedLightNS} (i.e. the north-south left and right pedestrian traffic light and its controller): It ensures that when pedestrians arrive, the perpendicular road gets the required signal across a broadcast channel and that green pedestrian lights are synchronized with red traffic lights of the perpendicular road. It effectively models NS-Left and NS-Right. 
+     
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{PedLightNS.png}
+\caption{NS-Left and NS-Right Pedestrian Controller}
+\label{fig:myimage}
+     \end{figure}
+     \item \texttt{PedLightEW} (i.e. the east-west top and bottom pedestrian traffic light and its corresponding controller): Same functions as the preceding section except for different roads. It effectively models EW-Left and EW-Right. 
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{PedLightEW.png}
+\caption{EW-Top and EW-Bottom Pedestrian Controller}
+\label{fig:myimage}
+     \end{figure}
+     \item \texttt{NS\_Traffic\_Light} (i.e. the north-south traffic lights): This effectively models two traffic lights for both lanes in the north-south road. It ensures that the traffic lights always transition from $\text{green}\to\text{red}\to\text{yellow}\to\text{green}$. 
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{NSTrafficLight.png}
+\caption{NS-Traffic Controller}
+\label{fig:myimage}
+     \end{figure}
+     \item \texttt{EW\_Traffic\_Light} (i.e. the east-west traffic lights): Same functions as the preceding section, except for different roads.
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{EWTrafficLight.png}
+\caption{EW-Traffic Controller}
+\label{fig:myimage}
+     \end{figure}
+     \item \texttt{CarNS} (i.e. the car generator for the NS lanes): It keeps track of the queue of vehicles (arrival increments the queue and crossing decrements the queue). At most, 60 vehicles can cross in an activation cycle.
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{CarNS.png}
+\caption{NS-Car Arrival and Crossing}
+\label{fig:myimage}
+     \end{figure}
+     \item \texttt{CarEW} (i.e. the car generator for the EW lanes): Same functions as the preceding section, except for the perpendicular set of roads.
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{CarEW.png}
+\caption{EW-Car Arrival and Crossing}
+\label{fig:myimage}
+     \end{figure}
+     \item \texttt{PedNS} (i.e. the pedestrian generator for the NS lanes): It keeps track of the queue of pedestrians (incrementing the queue upon arrival and decrementing it upon crossing). At most, 60 pedestrians can cross in an activation cycle across a zebra crossing. 
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{PedNS.png}
+\caption{NS-Left and NS-Right Pedestrian Arrival and Crossing}
+\label{fig:myimage}
+     \end{figure}
+     \item \texttt{PedEW} (i.e. the pedestrian generator for the EW lanes): Same functions as the preceding section except for the perpendicular roads. 
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{PedEW.png}
+\caption{EW-Top and EW-Bottom Pedestrian Arrival and Crossing}
+\label{fig:myimage}
+     \end{figure}
+     \item \texttt{EmergencyGenerator} (i.e. the emergency vehicle generator for the NS lanes and EW lanes both): It keeps track of the queue of emergency vehicles (incrementing the queue upon arrival and decrementing it upon crossing).
+     \begin{figure}[H]
+     \centering
+     \includegraphics[width=0.7\textwidth]{EmergencyGenerator.png}
+\caption{Emergency Generator}
+\label{fig:myimage}
+     \end{figure}
+ \end{enumerate}
+\subsection{Central Controller Operation: Basic Details}
+
+Suppose that at a given time $t=0$, the \texttt{NS\_light} just turned green and the pedestrian lights for the north-south road are also green whereas the \texttt{EW\_light} is red. We model this green state using two states; \texttt{green\_1} and \texttt{green\_2}. The \texttt{NS\_Light} always transitions to \texttt{green\_1} and stays in that state for $15$ seconds regardless of the number of cars in \texttt{EW\_queue}{} using the invariant $t\leq 15$. 
+\newline
+\newline
+Now, depending on whether there are any cars left in the \texttt{NS\_queue}{} at the end of $15$ seconds, we either transition into \texttt{green\_2} if there are more cars left in the \texttt{NS\_queue}, or otherwise into \texttt{yellow\_1}. If it is in \texttt{green\_2}, the invariant \texttt{isNS\_queueEmpty() || t<60s}{} throws the light out of this state once the queue is empty or $t\geq60$. If it is in the \texttt{yellow\_1} state, it is immediately sent to the \texttt{bufferRed}{} state (where it waits for $3$ seconds) if \texttt{isNS\_queueEmpty()} was true. If it is false, then there must be a car in transit so we move to \texttt{yellow\_2}{} where we wait for an additional three seconds (using the invariant $t\leq 3$s) for the transit car to cross the intersection. Thereafter, we enter the \texttt{bufferRed} state and wait three seconds. 
+\newline
+\newline
+At the moment when \texttt{NS\_light} exits the \texttt{bufferRed} state and enters the red state, the \texttt{EW\_light} gets notified using the channel \texttt{isNS\_Red} and transitions to \texttt{green\_1}. The same process described in the preceding paragraph repeats. When \texttt{EW\_light} transitions from the \texttt{bufferRed} state to the red state, \texttt{NS\_light} gets notified using the channel \texttt{isEW\_Red}. 
+\newpage
+\section{Queries for Verification}
+Several of the following universal safety properties gave rise to a state space explosion; the number of reachable states grew beyond what our machine (and UPPAAL’s exhaustive engine) could handle within acceptable time/memory limits. Regardless, the formalised properties in linear temporal logic language are stated as follows;
+\begin{enumerate}
+    \item Safety Properties
+    \begin{enumerate}
+        \item Checking that the east-west and north-south lights are not green at the same time: 
+\[\texttt{A[] not (is\_NS\_Green \&\& is\_EW\_Green)}\] 
+        \item The pedestrian light for one direction and the traffic light for its perpendicular direction are never green simultaneously.
+\begin{verbatim}
+A[] not ((pedconNS.NS_Ped_Green && is_EW_Green) ||
+(pedconEW.EW_Ped_Green && is_NS_Green))
+\end{verbatim}
+    \end{enumerate}
+    \item Liveness Properties
+     \begin{enumerate}
+        \item Ensuring no deadlock: \[\texttt{A[] not deadlock}\]
+        \item All vehicles are eventually allowed to cross.
+        \begin{verbatim}
+        A[] (CarGenNS.Wait --> <> CarGenNS.Cross) && 
+        (CarGenEW.Wait --> <> CarGenEW.Cross)
+        \end{verbatim}
+        \item All pedestrians are eventually allowed to cross.
+        \begin{verbatim}
+            A[] (pedGenNS.Wait --> <> pedGenNS.Cross) &&
+            (pedGenEW.Wait --> <> pedGenEW.Cross)
+        \end{verbatim}
+        \item Immediate Property 1: There exists a sequence of events where vehicle and pedestrian greens are interrupted by emergency preemption.
+        \begin{verbatim}
+            E<> ( (is_EW_Green && emergency_detect_NS) && 
+            <> is_NS_Green ) &&
+            ( (is_NS_Green && emergency_detect_EW) && 
+            <> is_EW_Green )
+        \end{verbatim}
+        \item Immediate Property 2: Emergency vehicles receive green within 5s (since any vehicle/pedestrian crossing the road needs to finish crossing before the light for the emergency vehicle turns green).
+        \begin{verbatim}
+         A[] (emergency_detect_NS --> <> 
+         (is_NS_Green && G - ??? <= 5))   
+        \end{verbatim}
+where the triple question mark indicates the existence of an external observer performing the required verification. 
+    \end{enumerate}
+\end{enumerate}
+
+\end{document}
