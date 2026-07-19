@@ -1,0 +1,693 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE nta PUBLIC '-//Uppaal Team//DTD Flat System 1.6//EN' 'http://www.it.uu.se/research/group/darts/uppaal/flat-1_6.dtd'>
+<nta>
+	<declaration>// Place global declarations here.
+// ---------- GLOBALS ----------
+clock G; // global clock for timestamps and observers
+
+const int GREEN_MAX = 60;        // maximum green time (s)
+const int YELLOW = 3;            // yellow duration (s)
+const int BUFFER_RED = 3;            // all-red duration (s)
+const int MIN_BENCH = 15;        // minimum bench (s) before preemption allowed
+const int PEDESTRIAN_CROSS = 3;  // seconds per pedestrian crossing
+const int PEDESTRIAN_MIN_GREEN = 15; // pedestrian green hold (s)
+const int VEHICLE_CROSS = 3;     // seconds a vehicle takes to cross
+
+//clocks
+clock gt; //Green time
+clock yt; //Yellow Time
+clock rt; //Red Time
+clock ns_waitt; // pedestrian NS wait time
+clock ew_waitt; //similar to EW wait time
+
+
+
+// Queues / counters
+int q_NS = 0, q_EW = 0;      // vehicles waiting
+int p_NS = 0, p_EW = 0;      // pedestrians waiting
+
+// Emergency flags
+bool emerg_NS = false, emerg_EW = false;
+
+//green state
+int green_state = 0; // 1 for green1 and 2 for green2, 0 if neither
+
+//Checks
+bool is_NS_Green = false , is_EW_Green = false;
+
+// Mutual exclusion for intersection (one vehicle at a time)
+bool inIntersection = false;
+
+// Channels (synchronisation)
+//broadcast chan ns_to_yellow, ns_to_red, ew_to_yellow, ew_to_red;
+broadcast chan ns_green_on, ew_green_on;
+broadcast chan ns_yellow_on, ew_yellow_on;
+broadcast chan ns_red_on, ew_red_on;
+//chan ns_ped_wait, ew_ped_wait;
+chan ns_green_done, ew_green_done; // confirm green finished
+
+// chan ped_request_NS, ped_allow_NS, ped_done_NS;
+// chan ped_request_EW, ped_allow_EW, ped_done_EW;
+chan NS_Ped_Call, EW_Ped_Call;
+chan NS_Ped_enter, EW_Ped_enter;
+chan NS_Ped_exit, EW_Ped_exit;
+
+
+chan vehicle_arrive_NS, vehicle_enter_NS, vehicle_exit_NS;
+chan vehicle_arrive_EW, vehicle_enter_EW, vehicle_exit_EW;
+
+urgent chan emergency_detect_NS, emergency_detect_EW;
+chan emerg_served_NS, emerg_served_EW;
+
+// utility (for metrics)
+int served_veh_NS = 0, served_veh_EW = 0;
+int served_ped_NS = 0, served_ped_EW = 0;
+int emerg_wait_start_NS = 0, emerg_wait_start_EW = 0;
+</declaration>
+	<template>
+		<name>Controller</name>
+		<location id="id0" x="-459" y="-153" color="#00ff00">
+			<name x="-501" y="-187">NS_Green_2</name>
+			<label kind="invariant" x="-493" y="-204">gt &lt;= 45</label>
+		</location>
+		<location id="id1" x="-484" y="110" color="#00ff00">
+			<name x="-494" y="76">EW_Green_1</name>
+			<label kind="invariant" x="-518" y="144">gt &lt;= 15</label>
+		</location>
+		<location id="id2" x="-629" y="51" color="#ff0000">
+			<name x="-705" y="68">NS_BufferRed</name>
+			<label kind="invariant" x="-705" y="85">rt &lt;= BUFFER_RED</label>
+		</location>
+		<location id="id3" x="-629" y="-102" color="#ffff00">
+			<urgent/>
+		</location>
+		<location id="id4" x="-127" y="-34" color="#ff0000">
+			<name x="-136" y="-68">EW_BufferRed</name>
+			<label kind="invariant" x="-137" y="-17">rt &lt;= BUFFER_RED</label>
+		</location>
+		<location id="id5" x="-255" y="-153" color="#00ff00">
+			<name x="-265" y="-187">NS_Green_1</name>
+			<label kind="invariant" x="-263" y="-212">gt &lt;= 15</label>
+		</location>
+		<location id="id6" x="-306" y="127" color="#00ff00">
+			<name x="-340" y="153">EW_Green_2</name>
+			<label kind="invariant" x="-340" y="178">gt &lt;= 45</label>
+		</location>
+		<location id="id7" x="-136" y="110" color="#ffff00">
+			<urgent/>
+		</location>
+		<location id="id8" x="-527" y="-51" color="#ffff00">
+			<name x="-510" y="-59">NS_Yellow_Q</name>
+			<label kind="invariant" x="-510" y="-42">yt &lt;= YELLOW</label>
+		</location>
+		<location id="id9" x="-229" y="-8" color="#ffff00">
+			<name x="-340" y="-42">EW_Yellow_Q</name>
+			<label kind="invariant" x="-340" y="-25">yt &lt;= YELLOW</label>
+		</location>
+		<init ref="id5"/>
+		<transition id="id10">
+			<source ref="id0"/>
+			<target ref="id3"/>
+			<label kind="guard" x="-713" y="-250">q_NS!=0</label>
+			<label kind="synchronisation" x="-713" y="-233">NS_Ped_enter?</label>
+			<label kind="assignment" x="-713" y="-216">is_NS_Green = false,green_state = 0</label>
+			<nail x="-731" y="-280"/>
+		</transition>
+		<transition id="id11">
+			<source ref="id0"/>
+			<target ref="id3"/>
+			<label kind="guard" x="-619" y="-221">q_NS==0</label>
+			<label kind="synchronisation" x="-619" y="-204">NS_Ped_enter?</label>
+			<label kind="assignment" x="-619" y="-187">green_state = 0,is_NS_Green = false</label>
+			<nail x="-637" y="-221"/>
+		</transition>
+		<transition id="id12">
+			<source ref="id6"/>
+			<target ref="id9"/>
+			<label kind="guard" x="-288" y="50">q_EW!=0</label>
+			<label kind="synchronisation" x="-288" y="67">EW_Ped_enter?</label>
+			<label kind="assignment" x="-221" y="110">is_EW_Green = false,green_state = 0</label>
+			<nail x="-153" y="42"/>
+		</transition>
+		<transition id="id13">
+			<source ref="id6"/>
+			<target ref="id7"/>
+			<label kind="guard" x="-288" y="72">q_EW==0</label>
+			<label kind="synchronisation" x="-288" y="89">EW_Ped_enter?</label>
+			<label kind="assignment" x="-288" y="106">is_EW_Green = false,green_state = 0</label>
+			<nail x="-178" y="85"/>
+		</transition>
+		<transition id="id14">
+			<source ref="id6"/>
+			<target ref="id9"/>
+			<label kind="guard" x="-330" y="-13">q_EW != 0</label>
+			<label kind="synchronisation" x="-330" y="4">emergency_detect_NS?</label>
+			<label kind="assignment" x="-646" y="178">is_EW_Green = false,green_state = 0</label>
+			<nail x="-348" y="51"/>
+		</transition>
+		<transition id="id15">
+			<source ref="id6"/>
+			<target ref="id7"/>
+			<label kind="guard" x="-288" y="127">q_EW == 0</label>
+			<label kind="synchronisation" x="-288" y="144">emergency_detect_NS?</label>
+			<label kind="assignment" x="-288" y="161">is_EW_Green = false,green_state = 0</label>
+			<nail x="-195" y="195"/>
+		</transition>
+		<transition id="id16">
+			<source ref="id1"/>
+			<target ref="id7"/>
+			<label kind="guard" x="-466" y="161">q_EW == 0</label>
+			<label kind="synchronisation" x="-466" y="178">emergency_detect_NS?</label>
+			<label kind="assignment" x="-466" y="195">is_EW_Green = false,green_state = 0</label>
+			<nail x="-170" y="280"/>
+		</transition>
+		<transition id="id17">
+			<source ref="id1"/>
+			<target ref="id9"/>
+			<label kind="guard" x="-466" y="21">q_EW != 0</label>
+			<label kind="synchronisation" x="-442" y="8">emergency_detect_NS?</label>
+			<label kind="assignment" x="-466" y="55">is_EW_Green = false,green_state = 0</label>
+			<nail x="-374" y="0"/>
+		</transition>
+		<transition id="id18">
+			<source ref="id0"/>
+			<target ref="id8"/>
+			<label kind="guard" x="-509" y="-161">q_NS != 0</label>
+			<label kind="synchronisation" x="-509" y="-144">emergency_detect_EW?</label>
+			<label kind="assignment" x="-509" y="-127">is_NS_Green = false,green_state = 0</label>
+			<nail x="-527" y="-102"/>
+		</transition>
+		<transition id="id19">
+			<source ref="id0"/>
+			<target ref="id3"/>
+			<label kind="guard" x="-534" y="-195">q_NS == 0</label>
+			<label kind="synchronisation" x="-534" y="-178">emergency_detect_EW?</label>
+			<label kind="assignment" x="-534" y="-161">is_NS_Green = false,green_state = 0</label>
+			<nail x="-552" y="-170"/>
+		</transition>
+		<transition id="id20">
+			<source ref="id5"/>
+			<target ref="id8"/>
+			<label kind="guard" x="-407" y="-102">q_NS != 0</label>
+			<label kind="synchronisation" x="-323" y="-297">emergency_detect_EW?</label>
+			<label kind="assignment" x="-407" y="-68">is_NS_Green = false,green_state = 0</label>
+			<nail x="-425" y="17"/>
+		</transition>
+		<transition id="id21">
+			<source ref="id5"/>
+			<target ref="id3"/>
+			<label kind="guard" x="-509" y="-272">q_NS == 0</label>
+			<label kind="synchronisation" x="-509" y="-255">emergency_detect_EW?</label>
+			<label kind="assignment" x="-357" y="-272">is_NS_Green = false,green_state = 0</label>
+			<nail x="-527" y="-323"/>
+		</transition>
+		<transition id="id22">
+			<source ref="id9"/>
+			<target ref="id4"/>
+			<label kind="synchronisation" x="-211" y="-38">ew_red_on!</label>
+			<label kind="assignment" x="-211" y="-21">rt = 0</label>
+		</transition>
+		<transition id="id23">
+			<source ref="id6"/>
+			<target ref="id9"/>
+			<label kind="guard" x="-51" y="-59">q_EW != 0 &amp;&amp; gt &gt;= 45</label>
+			<label kind="synchronisation" x="-288" y="42">ew_yellow_on!</label>
+			<label kind="assignment" x="-212" y="25">yt = 0,is_EW_Green = false,green_state = 0</label>
+		</transition>
+		<transition id="id24">
+			<source ref="id8"/>
+			<target ref="id2"/>
+			<label kind="synchronisation" x="-603" y="0">ns_red_on!</label>
+			<label kind="assignment" x="-612" y="-34">rt = 0</label>
+		</transition>
+		<transition id="id25">
+			<source ref="id0"/>
+			<target ref="id8"/>
+			<label kind="guard" x="-484" y="-93">q_NS != 0 &amp;&amp; gt &gt;= 45</label>
+			<label kind="synchronisation" x="-595" y="-102">ns_yellow_on!</label>
+			<label kind="assignment" x="-467" y="-136">yt = 0,is_NS_Green = false,green_state = 0</label>
+		</transition>
+		<transition id="id26">
+			<source ref="id4"/>
+			<target ref="id5"/>
+			<label kind="synchronisation" x="-195" y="-110">ns_green_on!</label>
+			<label kind="assignment" x="-204" y="-153">gt = 0,is_NS_Green = true,green_state = 1</label>
+		</transition>
+		<transition id="id27">
+			<source ref="id7"/>
+			<target ref="id4"/>
+			<label kind="synchronisation" x="-131" y="21">ew_red_on!</label>
+			<label kind="assignment" x="-131" y="38">rt = 0</label>
+		</transition>
+		<transition id="id28">
+			<source ref="id6"/>
+			<target ref="id7"/>
+			<label kind="guard" x="-103" y="77">q_EW == 0 &amp;&amp; gt &gt;= 45</label>
+			<label kind="synchronisation" x="-136" y="59">ew_yellow_on!</label>
+			<label kind="assignment" x="-136" y="76">is_EW_Green = false,green_state = 0</label>
+		</transition>
+		<transition id="id29">
+			<source ref="id1"/>
+			<target ref="id6"/>
+			<label kind="assignment" x="-408" y="93">gt = 0,green_state = 2</label>
+		</transition>
+		<transition id="id30">
+			<source ref="id2"/>
+			<target ref="id1"/>
+			<label kind="synchronisation" x="-578" y="51">ew_green_on!</label>
+			<label kind="assignment" x="-561" y="102">gt = 0, is_EW_Green = true ,green_state = 1</label>
+		</transition>
+		<transition id="id31">
+			<source ref="id3"/>
+			<target ref="id2"/>
+			<label kind="synchronisation" x="-629" y="-51">ns_red_on!</label>
+			<label kind="assignment" x="-688" y="-25">rt = 0</label>
+		</transition>
+		<transition id="id32">
+			<source ref="id0"/>
+			<target ref="id3"/>
+			<label kind="guard" x="-722" y="-144">q_NS == 0&amp;&amp;gt &gt;= 45</label>
+			<label kind="synchronisation" x="-748" y="-127">ns_yellow_on!</label>
+			<label kind="assignment" x="-790" y="-93">is_NS_Green = false,green_state = 0</label>
+		</transition>
+		<transition id="id33">
+			<source ref="id5"/>
+			<target ref="id0"/>
+			<label kind="guard" x="-357" y="-178">gt&gt;=15</label>
+			<label kind="assignment" x="-357" y="-153">gt = 0,green_state = 2</label>
+		</transition>
+	</template>
+	<template>
+		<name>PedLightNS</name>
+		<declaration>int route = 0;
+</declaration>
+		<location id="id34" x="-535" y="-9" color="#ff0000">
+			<name x="-578" y="8">NS_Ped_Red</name>
+		</location>
+		<location id="id35" x="-535" y="-212" color="#00ff00">
+			<name x="-578" y="-255">NS_Ped_Green</name>
+		</location>
+		<location id="id36" x="-595" y="-119" color="#ff0000">
+			<name x="-697" y="-153">NS_Ped_Wait</name>
+		</location>
+		<location id="id37" x="-697" y="-221" color="#ff0000">
+		</location>
+		<init ref="id34"/>
+		<transition id="id38">
+			<source ref="id35"/>
+			<target ref="id35"/>
+			<label kind="synchronisation" x="-517" y="-288">NS_Ped_exit?</label>
+			<nail x="-442" y="-331"/>
+			<nail x="-442" y="-331"/>
+			<nail x="-595" y="-348"/>
+		</transition>
+		<transition id="id39">
+			<source ref="id37"/>
+			<target ref="id35"/>
+			<label kind="synchronisation" x="-679" y="-233">ew_red_on?</label>
+		</transition>
+		<transition id="id40">
+			<source ref="id36"/>
+			<target ref="id37"/>
+			<label kind="guard" x="-679" y="-204">green_state == 2 &amp;&amp; route == 1</label>
+			<label kind="synchronisation" x="-782" y="-195">EW_Ped_enter!</label>
+		</transition>
+		<transition id="id41">
+			<source ref="id34"/>
+			<target ref="id36"/>
+			<label kind="guard" x="-653" y="-90">is_EW_Green == true</label>
+			<label kind="synchronisation" x="-653" y="-73">NS_Ped_Call?</label>
+			<label kind="assignment" x="-653" y="-55">route = 1</label>
+			<nail x="-671" y="-102"/>
+		</transition>
+		<transition id="id42">
+			<source ref="id34"/>
+			<target ref="id35"/>
+			<label kind="guard" x="-505" y="-119">is_NS_Green == true &amp;&amp; gt &lt;= 30</label>
+			<label kind="synchronisation" x="-501" y="-77">NS_Ped_Call?</label>
+			<nail x="-476" y="-161"/>
+		</transition>
+		<transition id="id43">
+			<source ref="id35"/>
+			<target ref="id34"/>
+			<label kind="guard" x="-680" y="-212">!is_NS_Green</label>
+			<label kind="synchronisation" x="-561" y="-127">NS_Ped_exit?</label>
+		</transition>
+		<transition id="id44">
+			<source ref="id36"/>
+			<target ref="id35"/>
+			<label kind="guard" x="-1088" y="-331">ns_waitt &gt;= (YELLOW + BUFFER_RED) &amp;&amp;
+!is_NS_Green &amp;&amp;
+route == 2</label>
+			<label kind="assignment" x="-646" y="-187">ns_waitt = 0</label>
+		</transition>
+		<transition id="id45">
+			<source ref="id34"/>
+			<target ref="id36"/>
+			<label kind="guard" x="-714" y="-94">is_NS_Green == true &amp;&amp; gt &gt; 30</label>
+			<label kind="synchronisation" x="-680" y="-51">NS_Ped_Call?</label>
+			<label kind="assignment" x="-637" y="-26">ns_waitt:=0,route = 2</label>
+		</transition>
+	</template>
+	<template>
+		<name x="5" y="5">NS_Traffic_Light</name>
+		<declaration>// Place local declarations here.
+</declaration>
+		<location id="id46" x="-110" y="-144">
+			<name x="-120" y="-178">Red</name>
+		</location>
+		<location id="id47" x="-204" y="-8">
+			<name x="-214" y="-42">Green</name>
+		</location>
+		<location id="id48" x="-34" y="-8">
+			<name x="-44" y="-42">Yellow</name>
+		</location>
+		<init ref="id46"/>
+		<transition id="id49">
+			<source ref="id46"/>
+			<target ref="id47"/>
+			<label kind="synchronisation" x="-255" y="-93">ns_green_on?</label>
+		</transition>
+		<transition id="id50">
+			<source ref="id48"/>
+			<target ref="id46"/>
+			<label kind="synchronisation" x="-76" y="-85">ns_red_on?</label>
+		</transition>
+		<transition id="id51">
+			<source ref="id47"/>
+			<target ref="id48"/>
+			<label kind="synchronisation" x="-178" y="0">ns_yellow_on?</label>
+		</transition>
+	</template>
+	<template>
+		<name>PedLightEW</name>
+		<declaration>int route = 0;</declaration>
+		<location id="id52" x="-476" y="-212" color="#ff0000">
+		</location>
+		<location id="id53" x="-314" y="-203" color="#00ff00">
+			<name x="-357" y="-246">EW_Ped_Green</name>
+		</location>
+		<location id="id54" x="-374" y="-110" color="#ff0000">
+			<name x="-476" y="-144">EW_Ped_Wait</name>
+		</location>
+		<location id="id55" x="-314" y="0" color="#ff0000">
+			<name x="-357" y="17">EW_Ped_Red</name>
+		</location>
+		<init ref="id55"/>
+		<transition id="id56">
+			<source ref="id53"/>
+			<target ref="id53"/>
+			<label kind="synchronisation" x="-296" y="-254">EW_Ped_exit?</label>
+			<nail x="-93" y="-272"/>
+			<nail x="-161" y="-314"/>
+			<nail x="-289" y="-314"/>
+			<nail x="-340" y="-280"/>
+			<nail x="-340" y="-221"/>
+		</transition>
+		<transition id="id57">
+			<source ref="id52"/>
+			<target ref="id53"/>
+			<label kind="synchronisation" x="-458" y="-224">ns_red_on?</label>
+		</transition>
+		<transition id="id58">
+			<source ref="id54"/>
+			<target ref="id52"/>
+			<label kind="guard" x="-458" y="-195">green_state == 2 &amp;&amp; route == 1</label>
+			<label kind="synchronisation" x="-510" y="-178">NS_Ped_enter!</label>
+		</transition>
+		<transition id="id59">
+			<source ref="id55"/>
+			<target ref="id54"/>
+			<label kind="guard" x="-432" y="-81">is_NS_Green == true</label>
+			<label kind="synchronisation" x="-357" y="-51">EW_Ped_Call?</label>
+			<label kind="assignment" x="-432" y="-46">route = 1</label>
+			<nail x="-450" y="-93"/>
+		</transition>
+		<transition id="id60">
+			<source ref="id55"/>
+			<target ref="id53"/>
+			<label kind="guard" x="-284" y="-110">is_EW_Green == true &amp;&amp; gt &lt;= 30</label>
+			<label kind="synchronisation" x="-280" y="-68">EW_Ped_Call?</label>
+			<nail x="-255" y="-152"/>
+		</transition>
+		<transition id="id61">
+			<source ref="id53"/>
+			<target ref="id55"/>
+			<label kind="guard" x="-314" y="-135">!is_EW_Green</label>
+			<label kind="synchronisation" x="-314" y="-118">EW_Ped_exit?</label>
+		</transition>
+		<transition id="id62">
+			<source ref="id54"/>
+			<target ref="id53"/>
+			<label kind="guard" x="-816" y="-382">ew_waitt &gt;= (YELLOW + BUFFER_RED) &amp;&amp;
+!is_EW_Green &amp;&amp;
+route == 2</label>
+			<label kind="assignment" x="-425" y="-178">ew_waitt = 0</label>
+		</transition>
+		<transition id="id63">
+			<source ref="id55"/>
+			<target ref="id54"/>
+			<label kind="guard" x="-493" y="-85">is_EW_Green == true &amp;&amp; gt &gt; 30</label>
+			<label kind="synchronisation" x="-459" y="-42">EW_Ped_Call?</label>
+			<label kind="assignment" x="-416" y="-17">ew_waitt:=0, route = 2</label>
+		</transition>
+	</template>
+	<template>
+		<name>CarNS</name>
+		<declaration>clock a; // for checking arrival
+clock x; // for checking crossing</declaration>
+		<location id="id64" x="0" y="0">
+			<name x="-10" y="-34">Wait</name>
+			<label kind="invariant" x="-10" y="17">a&lt;=30</label>
+		</location>
+		<location id="id65" x="170" y="0">
+			<name x="160" y="-34">Cross</name>
+			<label kind="invariant" x="76" y="25">a&lt;=30 &amp;&amp; x&lt;=VEHICLE_CROSS</label>
+		</location>
+		<init ref="id64"/>
+		<transition id="id66">
+			<source ref="id65"/>
+			<target ref="id64"/>
+			<label kind="guard" x="103" y="0">x&gt;=VEHICLE_CROSS</label>
+			<nail x="85" y="68"/>
+		</transition>
+		<transition id="id67">
+			<source ref="id65"/>
+			<target ref="id65"/>
+			<label kind="guard" x="188" y="-161">a&gt;=5 &amp;&amp; x&lt;VEHICLE_CROSS</label>
+			<label kind="assignment" x="188" y="-127">q_NS++, a:=0</label>
+			<nail x="170" y="-127"/>
+			<nail x="263" y="-127"/>
+			<nail x="263" y="85"/>
+			<nail x="170" y="85"/>
+		</transition>
+		<transition id="id68">
+			<source ref="id64"/>
+			<target ref="id65"/>
+			<label kind="guard" x="-42" y="-93">q_NS&gt;0 &amp;&amp; (is_NS_Green==true)</label>
+			<label kind="assignment" x="17" y="-59">q_NS--, x:=0, a:=0</label>
+			<nail x="68" y="-68"/>
+		</transition>
+		<transition id="id69">
+			<source ref="id64"/>
+			<target ref="id64"/>
+			<label kind="guard" x="-118" y="-161">a&gt;=5</label>
+			<label kind="assignment" x="-118" y="-127">q_NS++,a:=0</label>
+			<nail x="0" y="-127"/>
+			<nail x="-136" y="-127"/>
+			<nail x="-136" y="85"/>
+			<nail x="-8" y="85"/>
+		</transition>
+	</template>
+	<template>
+		<name>CarEW</name>
+		<declaration>clock a; // checking arrival
+clock x; // checking crossing</declaration>
+		<location id="id70" x="0" y="0">
+			<name x="-51" y="-25">Wait</name>
+			<label kind="invariant" x="-10" y="17">a&lt;=30</label>
+		</location>
+		<location id="id71" x="187" y="-8">
+			<name x="204" y="-34">Cross</name>
+			<label kind="invariant" x="177" y="9">a&lt;=30 &amp;&amp; x&lt;= VEHICLE_CROSS</label>
+		</location>
+		<init ref="id70"/>
+		<transition id="id72">
+			<source ref="id71"/>
+			<target ref="id70"/>
+			<label kind="guard" x="120" y="0">x&gt;=VEHICLE_CROSS</label>
+			<nail x="102" y="76"/>
+		</transition>
+		<transition id="id73">
+			<source ref="id71"/>
+			<target ref="id71"/>
+			<label kind="guard" x="205" y="-204">a&gt;=5 &amp;&amp; x&lt;VEHICLE_CROSS</label>
+			<label kind="assignment" x="205" y="-170">q_EW++,a:=0</label>
+			<nail x="187" y="-170"/>
+			<nail x="340" y="-170"/>
+			<nail x="348" y="161"/>
+			<nail x="195" y="153"/>
+		</transition>
+		<transition id="id74">
+			<source ref="id70"/>
+			<target ref="id70"/>
+			<label kind="guard" x="-169" y="-195">a&gt;=5</label>
+			<label kind="assignment" x="-169" y="-161">q_EW++, a:=0</label>
+			<nail x="-8" y="-161"/>
+			<nail x="-187" y="-161"/>
+			<nail x="-187" y="144"/>
+			<nail x="-8" y="144"/>
+		</transition>
+		<transition id="id75">
+			<source ref="id70"/>
+			<target ref="id71"/>
+			<label kind="guard" x="0" y="-102">q_EW&gt;0 &amp;&amp; (is_EW_Green==true)</label>
+			<label kind="assignment" x="18" y="-34">q_EW--, x:=0, a:=0</label>
+			<nail x="85" y="-68"/>
+		</transition>
+	</template>
+	<template>
+		<name>PedNS</name>
+		<declaration>clock yp;
+clock ap;
+</declaration>
+		<location id="id76" x="0" y="0">
+			<name x="-10" y="-34">Wait</name>
+			<label kind="invariant" x="-10" y="17">ap&lt;=40</label>
+		</location>
+		<location id="id77" x="357" y="-17">
+			<name x="347" y="-51">Cross</name>
+			<label kind="invariant" x="347" y="0">ap&lt;=40 &amp;&amp; yp&lt;=PEDESTRIAN_CROSS</label>
+		</location>
+		<init ref="id76"/>
+		<transition id="id78">
+			<source ref="id76"/>
+			<target ref="id76"/>
+			<label kind="guard" x="-160" y="-212">ap&gt;=10 &amp;&amp; q_NS &lt;=20</label>
+			<label kind="assignment" x="-160" y="-178">p_NS++,ap:=0</label>
+			<nail x="0" y="-178"/>
+			<nail x="-178" y="-178"/>
+			<nail x="-187" y="195"/>
+			<nail x="-8" y="204"/>
+		</transition>
+		<transition id="id79">
+			<source ref="id77"/>
+			<target ref="id77"/>
+			<label kind="guard" x="375" y="-212">ap&gt;=10 &amp;&amp; yp&lt;PEDESTRIAN_CROSS &amp;&amp; q_NS &lt;=20</label>
+			<label kind="assignment" x="375" y="-178">p_NS++,ap:=0</label>
+			<nail x="357" y="-178"/>
+			<nail x="586" y="-178"/>
+			<nail x="595" y="238"/>
+			<nail x="374" y="221"/>
+		</transition>
+		<transition id="id80">
+			<source ref="id77"/>
+			<target ref="id76"/>
+			<label kind="guard" x="76" y="119">yp&gt;=PEDESTRIAN_CROSS</label>
+			<label kind="synchronisation" x="188" y="21">NS_Ped_exit!</label>
+			<nail x="170" y="93"/>
+		</transition>
+		<transition id="id81">
+			<source ref="id76"/>
+			<target ref="id77"/>
+			<label kind="guard" x="-27" y="-141">p_NS&gt;0 &amp;&amp; (is_NS_Green==true) &amp;&amp; (is_EW_Green==false)</label>
+			<label kind="synchronisation" x="25" y="-68">NS_Ped_Call!</label>
+			<label kind="assignment" x="7" y="-90">p_NS--,yp:=0</label>
+			<nail x="160" y="-98"/>
+		</transition>
+	</template>
+	<template>
+		<name>PedEW</name>
+		<declaration>clock ap;
+clock yp;</declaration>
+		<location id="id82" x="0" y="0">
+			<name x="-10" y="-34">Wait</name>
+			<label kind="invariant" x="-10" y="17">ap&lt;=40</label>
+		</location>
+		<location id="id83" x="255" y="-8">
+			<name x="245" y="-42">Cross</name>
+			<label kind="invariant" x="245" y="9">ap&lt;=40 &amp;&amp; yp&lt;=PEDESTRIAN_CROSS</label>
+		</location>
+		<init ref="id82"/>
+		<transition id="id84">
+			<source ref="id83"/>
+			<target ref="id83"/>
+			<label kind="guard" x="264" y="-289">q_EW&lt;=20</label>
+			<nail x="246" y="-255"/>
+			<nail x="442" y="-255"/>
+			<nail x="459" y="204"/>
+			<nail x="263" y="195"/>
+		</transition>
+		<transition id="id85">
+			<source ref="id82"/>
+			<target ref="id82"/>
+			<label kind="guard" x="-194" y="-272">ap&gt;=10 &amp;&amp; q_EW &lt;=20</label>
+			<label kind="assignment" x="-194" y="-238">p_EW++,ap:=0</label>
+			<nail x="0" y="-238"/>
+			<nail x="-212" y="-238"/>
+			<nail x="-221" y="238"/>
+			<nail x="0" y="238"/>
+		</transition>
+		<transition id="id86">
+			<source ref="id83"/>
+			<target ref="id82"/>
+			<label kind="guard" x="154" y="17">yp&gt;=PEDESTRIAN_CROSS</label>
+			<label kind="synchronisation" x="110" y="59">EW_Ped_exit!</label>
+			<nail x="136" y="110"/>
+		</transition>
+		<transition id="id87">
+			<source ref="id82"/>
+			<target ref="id83"/>
+			<label kind="guard" x="18" y="-80">p_EW&gt;0 &amp;&amp; (is_EW_Green==true) &amp;&amp; (is_NS_Green==false)</label>
+			<label kind="synchronisation" x="18" y="-63">EW_Ped_Call!</label>
+			<label kind="assignment" x="18" y="-46">p_EW--,yp:=0</label>
+			<nail x="127" y="-93"/>
+		</transition>
+	</template>
+	<template>
+		<name>EW_Traffic_Light</name>
+		<location id="id88" x="-391" y="-246">
+			<name x="-401" y="-280">Red</name>
+		</location>
+		<location id="id89" x="-501" y="-51">
+			<name x="-544" y="-85">Green</name>
+		</location>
+		<location id="id90" x="-238" y="-68">
+			<name x="-248" y="-102">Yellow</name>
+		</location>
+		<init ref="id88"/>
+		<transition id="id91">
+			<source ref="id90"/>
+			<target ref="id88"/>
+			<label kind="synchronisation" x="-314" y="-195">ew_red_on?</label>
+		</transition>
+		<transition id="id92">
+			<source ref="id89"/>
+			<target ref="id90"/>
+			<label kind="synchronisation" x="-408" y="-17">ew_yellow_on?</label>
+		</transition>
+		<transition id="id93">
+			<source ref="id88"/>
+			<target ref="id89"/>
+			<label kind="synchronisation" x="-569" y="-187">ew_green_on?</label>
+		</transition>
+	</template>
+	<system>cenCon = Controller();
+pedconNS = PedLightNS();
+pedconEW = PedLightEW();
+traphikNS = NS_Traffic_Light();
+traphikEW = EW_Traffic_Light();
+pedGenNS = PedNS();
+pedGenEW = PedEW();
+CarGenNS = CarNS();
+CarGenEW = CarEW();
+
+system cenCon, pedconNS, pedconEW, traphikNS, traphikEW, pedGenNS, pedGenEW, CarGenNS, CarGenEW; </system>
+	<queries>
+		<query>
+			<formula>A[] not deadlock
+</formula>
+			<comment/>
+		</query>
+	</queries>
+</nta>
